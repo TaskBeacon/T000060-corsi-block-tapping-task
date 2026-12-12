@@ -25,13 +25,19 @@ def run_trial(
     attempt_index = int(condition["attempt_index"])
     is_practice = bool(condition["is_practice"])
     block_id_value = str(block_id or condition.get("block_id") or direction)
-    condition_id = f"{direction}_len{sequence_length}_attempt{attempt_index}"
+    condition_id = (f"{direction}_practice_{attempt_index}" if is_practice
+                    else f"{direction}_len{sequence_length}_attempt{attempt_index}")
     target_response = expected_response(sequence, direction)
     timing = dict(settings.timing)
     make_unit = partial(StimUnit, win=win, kb=kb, runtime=trigger_runtime)
 
     trial_data = {
         "trial_id": int(trial_id),
+        "subject_id": settings.subject_id,
+        "run_mode": settings.run_mode,
+        "sequence_seed": settings.sequence_seed,
+        "trial_index": attempt_index-1 if is_practice else (
+            settings.practice_trials_per_direction + (sequence_length-settings.start_length)*settings.attempts_per_length + attempt_index-1),
         "block_id": block_id_value,
         "block_idx": int(block_idx or 0),
         "condition": direction,
@@ -144,7 +150,8 @@ def run_trial(
         selected_sequence=selected,
         response_times=list(recall.get_state("response_times", []) or []),
         first_tap_latency=recall.get_state("first_rt", None),
-        completion_latency=recall.get_state("rt", None),
+        completion_latency=recall.get_state("rt", None) if completed else None,
+        response_correct=correct,
         timed_out=not completed,
         correct=correct,
         outcome="correct" if correct else ("timeout" if not completed else "incorrect"),

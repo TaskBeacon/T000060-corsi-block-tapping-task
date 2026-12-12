@@ -83,12 +83,13 @@ def run(options: TaskRunOptions) -> None:
             subject_data = SubInfo(cfg["subform_config"]).collect()
         else:
             participant = str(getattr(getattr(runtime_ctx, "session", None), "participant_id", options.mode))
-            subject_data = {"subject_id": participant}
+            subject_data = {"subject_id": "qa" if options.mode=="qa" else participant}
 
         settings = TaskSettings.from_dict(cfg["task_config"])
         settings.timing = dict(cfg.get("raw", {}).get("timing", {}) or {})
         settings.triggers = cfg["trigger_config"]
         settings.add_subinfo(subject_data)
+        settings.run_mode = options.mode
         if output_dir is not None:
             settings.save_path = str(output_dir)
         if options.mode == "qa" and output_dir is not None:
@@ -96,6 +97,12 @@ def run(options: TaskRunOptions) -> None:
             settings.res_file = str(output_dir / "qa_trace.csv")
             settings.log_file = str(output_dir / "qa_psychopy.log")
             settings.json_file = str(output_dir / "qa_settings.json")
+
+        if options.mode == "sim" and output_dir is not None:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            settings.res_file = str(output_dir / "sim_trace.csv")
+            settings.log_file = str(output_dir / "sim_psychopy.log")
+            settings.json_file = str(output_dir / "sim_settings.json")
 
         trigger_runtime = initialize_triggers(mock=True) if options.mode in {"qa", "sim"} else initialize_triggers(cfg)
         win, kb = initialize_exp(settings)
@@ -175,6 +182,7 @@ def run(options: TaskRunOptions) -> None:
                     block_id=block_id,
                     block_idx=block_idx,
                 )
+                row["span_before"] = controller.span
                 controller.record(bool(row["correct"]))
                 row.update({f"controller_{key}": value for key, value in controller.snapshot().items()})
                 row["span_after"] = controller.span
@@ -194,6 +202,10 @@ def run(options: TaskRunOptions) -> None:
                 },
             )
 
+        for idx, row in enumerate(all_rows, 1):
+            row["presentation_index"] = idx
+            row.setdefault("span_before", 0)
+            row.setdefault("span_after", 0)
         summary = summarize_session(all_rows)
         _show_continue(
             label="goodbye",

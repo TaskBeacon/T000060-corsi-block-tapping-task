@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import random
 from typing import Any
 
@@ -9,16 +8,20 @@ BLOCK_NAMES = tuple(f"block_{index}" for index in range(1, 10))
 
 
 def _stable_seed(base_seed: int, *parts: object) -> int:
-    payload = "|".join([str(base_seed), *(str(part) for part in parts)])
-    digest = hashlib.blake2b(payload.encode("utf-8"), digest_size=8).digest()
-    return int.from_bytes(digest, byteorder="big", signed=False)
+    # Match the browser's unsigned 32-bit seed mix and shuffle order.
+    value = int(base_seed) & 0xFFFFFFFF
+    for char in "|".join(str(x) for x in parts):
+        value = ((value ^ ord(char)) * 16777619) & 0xFFFFFFFF
+    return value
 
 
 def _sequence(base_seed: int, *parts: object, length: int) -> list[str]:
     if not 1 <= int(length) <= len(BLOCK_NAMES):
         raise ValueError("Corsi sequences must contain between 1 and 9 unique blocks")
     rng = random.Random(_stable_seed(base_seed, *parts))
-    return rng.sample(list(BLOCK_NAMES), k=int(length))
+    names = list(BLOCK_NAMES)
+    rng.shuffle(names)
+    return names[:int(length)]
 
 
 def build_sequence_pool(settings: Any) -> dict[str, dict[str, Any]]:
@@ -34,12 +37,12 @@ def build_sequence_pool(settings: Any) -> dict[str, dict[str, Any]]:
     pool: dict[str, dict[str, Any]] = {}
     for direction in directions:
         practice = [
-            _sequence(seed, direction, "practice", index, length=practice_length)
+            _sequence(seed, direction, "practice", practice_length, index, length=practice_length)
             for index in range(practice_trials)
         ]
         scored = {
             length: [
-                _sequence(seed, direction, "scored", length, attempt, length=length)
+                _sequence(seed, direction, "scored", length, attempt + 1, length=length)
                 for attempt in range(attempts)
             ]
             for length in range(start_length, max_length + 1)
